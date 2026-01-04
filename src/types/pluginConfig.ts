@@ -3,4 +3,5 @@ export interface PluginConfig {
   packageName: string;
   publishDocumentation?: boolean;
   versionPrefix?: string;
+  useStack?: boolean;
 }
