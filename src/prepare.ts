@@ -16,7 +16,7 @@ export const readAndWriteNewCabal = async (fullCabalPath: string, newVersion: st
 };
 
 export const prepare = async (
-  { cabalFile, versionPrefix = "" }: PluginConfig,
+  { cabalFile, versionPrefix = "", useStack = false }: PluginConfig,
   { nextRelease, logger, cwd }: PrepareContext,
 ): Promise<void> => {
   const realCwd = cwd ?? process.cwd();
@@ -29,13 +29,21 @@ export const prepare = async (
   await readAndWriteNewCabal(fullCabalPath, fullVersion);
   logger.log("Writing new version %s to `%s`", version, fullCabalPath);
 
-  logger.log("Running cabal sdist command");
-  const { warn, output } = await runExecCommand("cabal sdist");
+  if (useStack) {
+    logger.log("Running stack sdist command");
+    const { warn, output } = await runExecCommand(`stack sdist --pvp-bounds=both`);
+    if (warn) {
+      logger.warn(warn);
+    }
+   logger.log(output);
+  } else {
+    logger.log("Running cabal sdist command");
+    const { warn, output } = await runExecCommand("cabal sdist");
 
-  if (warn) {
-    logger.warn(warn);
+    if (warn) {
+      logger.warn(warn);
+    }
+   logger.log(output);
   }
-
-  logger.log(output);
   logger.success("Prepare done!");
 };

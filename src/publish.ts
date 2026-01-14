@@ -9,6 +9,15 @@ import fs from "fs";
 export const HACKAGE_CANDIDATES_URL = "https://hackage.haskell.org/packages/candidates";
 
 const V2_HADDOCK_COMMAND = "cabal v2-haddock --haddock-for-hackage --enable-documentation";
+const STACK_HADDOCK_COMMAND = "stack haddock --haddock-for-hackage";
+
+const getStackDistDir = async (): Promise<string> => {
+  const { warn, output } = await runExecCommand("stack path --dist-dir");
+  if (warn) {
+    console.warn(warn);
+  }
+  return output.trim();
+};
 
 export const postReleaseCandidate = async (sdistPath: string, hackageToken?: string): Promise<number | undefined> => {
   try {
@@ -51,15 +60,16 @@ export const publishRCDocumentation = async (
 };
 
 export const publish = async (
-  { packageName, versionPrefix, publishDocumentation }: PluginConfig,
+  { packageName, versionPrefix = "", publishDocumentation = false, useStack = false }: PluginConfig,
   { logger, nextRelease, cwd }: PublishContext,
 ): Promise<void> => {
   const realCwd = cwd ?? process.cwd();
   logger.log("Current working directory: ", realCwd);
   const { version } = nextRelease;
+  
   logger.log("Getting sdist path with version: ", version);
   const filename = `${packageName}-${versionPrefix}${version}.tar.gz`;
-  const sdistPath = `${realCwd}/dist-newstyle/sdist/${filename}`;
+  const sdistPath = useStack ? `${await getStackDistDir()}/${filename}` : `${realCwd}/dist-newstyle/sdist/${filename}`;
   logger.log("Uploading sdist: ", sdistPath);
 
   logger.log("Post release candidate in hackage");
@@ -72,15 +82,24 @@ export const publish = async (
   logger.log("Checking publishDocumentation plugin configuration: ", publishDocumentation);
   if (publishDocumentation) {
     logger.log("Generating documentation");
-    const { warn, output } = await runExecCommand(V2_HADDOCK_COMMAND);
-
-    if (warn) {
-      logger.warn(warn);
+    if (useStack) {
+      logger.log("Using stack to generate documentation");
+      const { warn, output } = await runExecCommand(STACK_HADDOCK_COMMAND);
+      if (warn) {
+        logger.warn(warn);
+      }
+      logger.log(output);
+    } else {
+      logger.log("Using cabal to generate documentation");
+      const { warn, output } = await runExecCommand(V2_HADDOCK_COMMAND);
+      if (warn) {
+        logger.warn(warn);
+      }
+      logger.log(output);
     }
-    logger.log(output);
     logger.log("Publishing documentation");
     const docsFilename = `${packageName}-${versionPrefix}${version}-docs.tar.gz`;
-    const docsSdistPath = `${realCwd}/dist-newstyle/${docsFilename}`;
+    const docsSdistPath = useStack ? `${await getStackDistDir()}/${docsFilename}` : `${realCwd}/dist-newstyle/sdist/${docsFilename}`;
     const docsUrl = `https://hackage.haskell.org/package/${packageName}-${versionPrefix}${version}/candidate/docs`;
 
     logger.log("Publishing file: ", docsFilename, " from: ", docsSdistPath);
